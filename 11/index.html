@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>SDGs 中英文配對連連看</title>
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:微軟正黑體,Microsoft JhengHei,sans-serif;
+}
+body{
+    background:#f7fbff;
+    padding:30px;
+}
+h1{
+    text-align:center;
+    color:#224;
+    margin-bottom:20px;
+    font-size:28px;
+}
+.info-bar{
+    max-width:900px;
+    margin:0 auto 25px;
+    display:flex;
+    justify-content:center;
+    gap:40px;
+    font-size:18px;
+}
+.wrap{
+    max-width:900px;
+    margin:0 auto;
+    display:grid;
+    grid-template-columns: 1fr 1fr;
+    gap:40px;
+}
+.col-title{
+    text-align:center;
+    font-size:22px;
+    margin-bottom:15px;
+    padding:8px;
+    border-radius:8px;
+}
+.left-title{
+    background:#cce5ff;
+    color:#004085;
+}
+.right-title{
+    background:#d4edda;
+    color:#155724;
+}
+.item{
+    padding:14px 10px;
+    margin:10px 0;
+    text-align:center;
+    border-radius:10px;
+    cursor:pointer;
+    font-size:17px;
+    transition:0.2s;
+}
+.left-item{
+    border:2px solid #7cb3ff;
+    background:#f0f7ff;
+}
+.right-item{
+    border:2px solid #82e0aa;
+    background:#f2fff8;
+}
+.item:hover{
+    transform:scale(1.02);
+}
+.item.selected{
+    background:#3388ff;
+    color:#fff;
+    border-color:#2266cc;
+}
+.item.match{
+    background:#28b960;
+    color:#fff;
+    border-color:#1a8a48;
+    pointer-events:none;
+}
+/* 完成彈窗 */
+.modal{
+    display:none;
+    position:fixed;
+    top:0;
+    left:0;
+    width:100%;
+    height:100%;
+    background:rgba(0,0,0,0.6);
+    align-items:center;
+    justify-content:center;
+    z-index:99;
+}
+.modal-box{
+    background:#fff;
+    padding:40px 50px;
+    border-radius:16px;
+    text-align:center;
+}
+.modal h2{
+    margin-bottom:20px;
+    font-size:26px;
+    color:#222;
+}
+.modal p{
+    font-size:19px;
+    margin:10px 0;
+}
+#restartBtn{
+    margin-top:25px;
+    padding:12px 32px;
+    font-size:18px;
+    border:none;
+    border-radius:10px;
+    background:#3490dc;
+    color:white;
+    cursor:pointer;
+}
+#restartBtn:hover{
+    background:#2370b0;
+}
+</style>
+</head>
+<body>
+<h1>SDGs 永續發展目標 中英文配對遊戲</h1>
+<div class="info-bar">
+    <div>時間：<span id="timeText">00:00</span></div>
+    <div>錯誤次數：<span id="errText">0</span></div>
+</div>
+
+<div class="wrap">
+    <div class="col-left">
+        <div class="col-title left-title">中文詞彙</div>
+        <div id="colCh"></div>
+    </div>
+    <div class="col-right">
+        <div class="col-title right-title">英文單字</div>
+        <div id="colEn"></div>
+    </div>
+</div>
+
+<!-- 結束彈窗 -->
+<div class="modal" id="modal">
+    <div class="modal-box">
+        <h2>🎉 全部配對完成！</h2>
+        <p>總花費時間：<span id="resTime"></span></p>
+        <p>錯誤次數：<span id="resErr"></span></p>
+        <button id="restartBtn">再來一次</button>
+    </div>
+</div>
+
+<script>
+// SDGs 題庫
+const rawList = [
+    {ch:"節省能源", en:"Save energy"},
+    {ch:"再生能源", en:"renewable energy"},
+    {ch:"性別平等", en:"Gender equality"},
+    {ch:"消除貧窮", en:"No poverty"},
+    {ch:"優質教育", en:"quality education"},
+    {ch:"陸域生態", en:"life on land"},
+    {ch:"零飢餓", en:"zero hunger"},
+    {ch:"氣候行動", en:"climate action"},
+    {ch:"良好健康與福祉", en:"Good Health and Well-being"}
+];
+
+// 全域變數
+let timer = null;
+let second = 0;
+let errorCount = 0;
+let selectCh = null; // 選中的中文
+let selectEn = null; // 選中的英文
+
+const colChDom = document.getElementById("colCh");
+const colEnDom = document.getElementById("colEn");
+const timeText = document.getElementById("timeText");
+const errText = document.getElementById("errText");
+const modal = document.getElementById("modal");
+const resTime = document.getElementById("resTime");
+const resErr = document.getElementById("resErr");
+const restartBtn = document.getElementById("restartBtn");
+
+// 打亂陣列工具
+function shuffle(arr){
+    let a = [...arr];
+    for(let i=a.length-1;i>0;i--){
+        const j = Math.floor(Math.random()*(i+1));
+        [a[i],a[j]] = [a[j],a[i]];
+    }
+    return a;
+}
+
+// 初始化遊戲
+function initGame(){
+    // 重置計時、錯誤
+    clearInterval(timer);
+    second = 0;
+    errorCount = 0;
+    timeText.textContent = "00:00";
+    errText.textContent = "0";
+    selectCh = null;
+    selectEn = null;
+    modal.style.display = "none";
+    colChDom.innerHTML = "";
+    colEnDom.innerHTML = "";
+
+    // 左右分開打亂
+    let shuffledAll = shuffle(rawList);
+    let shuffledEn = shuffle(rawList);
+
+    // 建立中文欄
+    shuffledAll.forEach(item=>{
+        let div = document.createElement("div");
+        div.className = "item left-item";
+        div.textContent = item.ch;
+        div.dataset.en = item.en;
+        div.onclick = clickCh;
+        colChDom.appendChild(div);
+    })
+    // 建立英文欄
+    shuffledEn.forEach(item=>{
+        let div = document.createElement("div");
+        div.className = "item right-item";
+        div.textContent = item.en;
+        div.dataset.ch = item.ch;
+        div.onclick = clickEn;
+        colEnDom.appendChild(div);
+    })
+
+    // 啟動計時
+    timer = setInterval(()=>{
+        second++;
+        let m = Math.floor(second/60).toString().padStart(2,"0");
+        let s = (second%60).toString().padStart(2,"0");
+        timeText.textContent = m+":"+s;
+    },1000);
+}
+
+// 點中文
+function clickCh(e){
+    let target = e.target;
+    if(target.classList.contains("match")) return;
+    // 清除舊選取
+    if(selectCh) selectCh.classList.remove("selected");
+    selectCh = target;
+    target.classList.add("selected");
+    checkMatch();
+}
+// 點英文
+function clickEn(e){
+    let target = e.target;
+    if(target.classList.contains("match")) return;
+    if(selectEn) selectEn.classList.remove("selected");
+    selectEn = target;
+    target.classList.add("selected");
+    checkMatch();
+}
+
+// 判斷配對
+function checkMatch(){
+    if(!selectCh || !selectEn) return;
+    let chText = selectCh.textContent;
+    let enText = selectEn.textContent;
+    let correctEn = selectCh.dataset.en;
+
+    if(enText === correctEn){
+        // 配對成功
+        selectCh.classList.add("match");
+        selectEn.classList.add("match");
+    }else{
+        // 錯誤
+        errorCount++;
+        errText.textContent = errorCount;
+    }
+    // 清空選取
+    setTimeout(()=>{
+        if(selectCh) selectCh.classList.remove("selected");
+        if(selectEn) selectEn.classList.remove("selected");
+        selectCh = null;
+        selectEn = null;
+        checkComplete();
+    },300)
+}
+
+// 檢查是否全部完成
+function checkComplete(){
+    let allCh = document.querySelectorAll(".left-item");
+    let matchCh = document.querySelectorAll(".left-item.match");
+    if(allCh.length === matchCh.length){
+        clearInterval(timer);
+        // 顯示結果彈窗
+        let m = Math.floor(second/60).toString().padStart(2,"0");
+        let s = (second%60).toString().padStart(2,"0");
+        resTime.textContent = m + ":" + s;
+        resErr.textContent = errorCount;
+        modal.style.display = "flex";
+    }
+}
+
+// 重新遊戲按鈕
+restartBtn.onclick = initGame;
+
+// 載入自動開啟遊戲
+window.onload = initGame;
+</script>
+</body>
+</html>
